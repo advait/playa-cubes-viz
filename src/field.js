@@ -1,7 +1,6 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { diffuserGeometry } from './bevel.js'
 import { random } from './catalog.js'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { averageSpacing } from './spacing.js'
 
 const program = `
@@ -105,18 +104,18 @@ void main(){
 const spillVertex =
   readSignal +
   `
-varying vec2 groundUV; varying vec2 radial; varying float altitude;
+uniform float spillRadius; varying vec2 radial; varying float altitude;
 void main(){
   vec3 center=instanceMatrix[3].xyz; lightAt(center);
   float size=length(instanceMatrix[0].xyz);
   altitude=max(0.,center.y-.5*size); float reach=size*4.15+.81*altitude;
   vec3 world=vec3(center.x+position.x*reach,.006,center.z+position.y*reach);
-  groundUV=world.xz/3.4; radial=position.xy; gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+  radial=position.xy; gl_Position=vec4(world.xz/spillRadius,0.,1.);
 }`
 const spillFragment = `
-varying vec2 groundUV; varying vec2 radial; varying float altitude; varying vec3 emission;
-uniform sampler2D soil; void main(){float grain=texture2D(soil,groundUV).r;float r=dot(radial,radial);float pool=exp(-6.8*r)*pow(max(0.,1.-r),2.);
-  gl_FragColor=vec4(emission*pool*.17*pow(grain*1.65,3.)/(1.+altitude*altitude*1.65),1.);}`
+uniform float spillRadius; varying vec2 radial; varying float altitude; varying vec3 emission;
+void main(){float r=dot(radial,radial);float pool=exp(-6.8*r)*pow(max(0.,1.-r),2.);
+  gl_FragColor=vec4(emission*pool*.17/(1.+altitude*altitude*1.65),1.);}`
 
 export function createField(scene, uniforms) {
   // Evaluate the show once per fixture. Both instanced passes read the same
@@ -145,12 +144,15 @@ export function createField(scene, uniforms) {
   )
   evaluator.frustumCulled = false
   lightScene.add(evaluator)
-  const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.06)
-  box.deleteAttribute('uv')
-  const beveled = mergeVertices(box)
-  box.dispose()
+  const spillMap = new T.WebGLRenderTarget(384, 384, {
+    type: T.HalfFloatType,
+    depthBuffer: false,
+  })
+  const spillScene = new T.Scene()
+  uniforms.spillMap = { value: spillMap.texture }
+  uniforms.spillRadius = { value: 25 }
   const cube = new T.InstancedMesh(
-    beveled,
+    diffuserGeometry(),
     new T.ShaderMaterial({
       uniforms,
       vertexShader: cubeVert,
@@ -167,20 +169,22 @@ export function createField(scene, uniforms) {
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
-      side: T.DoubleSide,
+      side: T.FrontSide,
     }),
     3000,
   )
   spill.instanceMatrix = cube.instanceMatrix
   spill.renderOrder = 1
   cube.frustumCulled = spill.frustumCulled = false
-  scene.add(cube, spill)
+  scene.add(cube)
+  spillScene.add(spill)
   const dummy = new T.Object3D()
   function update(s) {
     const points = []
     const rng = random(1759),
       tau = Math.PI * 2
     cube.count = spill.count = s.count
+    uniforms.spillRadius.value = s.radius + 3 + s.height
     for (let i = 0; i < s.count; i++) {
       const u = (i + 0.4) / s.count,
         a = i * 2.399963 + (rng() - 0.5) * 0.022
@@ -256,6 +260,8 @@ export function createField(scene, uniforms) {
     tick(renderer) {
       renderer.setRenderTarget(lights)
       renderer.render(lightScene, camera)
+      renderer.setRenderTarget(spillMap)
+      renderer.render(spillScene, camera)
       renderer.setRenderTarget(null)
     },
   }

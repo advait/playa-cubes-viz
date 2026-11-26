@@ -62,8 +62,8 @@ export const presets = [
     view: 3,
     night: 0.67,
     haze: 0.25,
-    brightness: 1.28,
-    bloom: 0.72,
+    brightness: 0.84,
+    bloom: 0.37,
   },
   {
     name: 'Sound Camp Amphitheater',
@@ -104,8 +104,8 @@ export const presets = [
     view: 5,
     night: 0.46,
     haze: 0.4,
-    brightness: 1.18,
-    bloom: 0.6,
+    brightness: 1.04,
+    bloom: 0.48,
   },
 ]
 export const state = {

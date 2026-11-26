@@ -223,13 +223,14 @@ export function createEnvironment(scene, uniforms) {
       uniforms: groundU,
       vertexShader: `varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
       fragmentShader: `
-    varying vec3 w;uniform sampler2D soil;uniform float night,dust;
+    varying vec3 w;uniform sampler2D soil,spillMap;uniform float night,dust,spillRadius;
     void main(){vec2 uv=w.xz/3.4;float grain=texture2D(soil,uv).r, macro=texture2D(soil,uv*.081).r;
     float slope=grain-texture2D(soil,uv+vec2(.0026,.001)).r;
     float rough=clamp(.4+grain*.65,.3,1.);
     vec3 c=mix(vec3(.075,.049,.045),vec3(.017,.017,.027),night)*(grain*1.13+macro*.22+slope*.65);
     float dist=length(w-cameraPosition);vec3 rim=mix(vec3(.149,.093,.11),vec3(.029,.026,.040),night);
-    c=mix(c,rim,(1.-exp(-dist*(.003+dust*.004)))*rough); gl_FragColor=vec4(c,1.);}`,
+    c=mix(c,rim,(1.-exp(-dist*(.003+dust*.004)))*rough);
+    c+=texture2D(spillMap,.5+.5*w.xz/spillRadius).rgb*pow(grain*1.65,3.);gl_FragColor=vec4(c,1.);}`,
     }),
   )
   ground.rotation.x = -Math.PI / 2
